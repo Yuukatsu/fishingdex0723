@@ -385,6 +385,7 @@ export const GUIDE_CATEGORIES: GuideCategory[] = ['fishing', 'partner', 'item', 
 export interface GuideImageItem {
     url: string;
     caption: string;
+    description?: string; // 兼容說明欄位
 }
 
 export interface SystemGuide {
