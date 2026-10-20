@@ -9,40 +9,74 @@ interface SubSkillFormModalProps {
 }
 
 const SubSkillFormModal: React.FC<SubSkillFormModalProps> = ({ initialData, onSave, onClose }) => {
-  const [formData, setFormData] = useState<SubSkill>({
-    id: '',
-    name: '',
-    type: '常駐型',
-    isSpell: false,
-    categories: [],
-    categoryData: {},
-    description: '',
-    levelEffects: ['', '', ''] // Changed to 3 elements for S, M, L
+  const [formData, setFormData] = useState<SubSkill>(() => {
+    if (initialData) {
+      return {
+        ...initialData,
+        isSpell: Boolean(initialData.isSpell),
+        categories: initialData.categories || [],
+        categoryData: initialData.categoryData || {},
+        description: initialData.description || '',
+        levelEffects: initialData.levelEffects || ['', '', '']
+      };
+    }
+    return {
+      id: Date.now().toString(),
+      name: '',
+      type: '常駐型',
+      isSpell: false,
+      categories: [],
+      categoryData: {},
+      description: '',
+      levelEffects: ['', '', '']
+    };
   });
 
-  const [activeTab, setActiveTab] = useState<SkillCategory | '其他'>('其他');
+  const [activeTab, setActiveTab] = useState<SkillCategory | '其他'>(() => {
+    if (initialData && initialData.categories && initialData.categories.length > 0) {
+      return initialData.categories[0];
+    }
+    return '其他';
+  });
 
   useEffect(() => {
     if (initialData) {
       setFormData({
           ...initialData,
-          isSpell: initialData.isSpell || false,
+          isSpell: Boolean(initialData.isSpell),
           categories: initialData.categories || [],
           categoryData: initialData.categoryData || {},
+          description: initialData.description || '',
+          levelEffects: initialData.levelEffects || ['', '', '']
       });
       if (initialData.categories && initialData.categories.length > 0) {
           setActiveTab(initialData.categories[0]);
+      } else {
+          setActiveTab('其他');
       }
     } else {
-        setFormData(prev => ({ ...prev, id: Date.now().toString() }));
+        setFormData({
+          id: Date.now().toString(),
+          name: '',
+          type: '常駐型',
+          isSpell: false,
+          categories: [],
+          categoryData: {},
+          description: '',
+          levelEffects: ['', '', '']
+        });
+        setActiveTab('其他');
     }
   }, [initialData]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!formData.name.trim()) return alert('請輸入技能名稱');
     if (formData.categories.length === 0) return alert('請至少選擇一個類別');
-    onSave(formData);
+    onSave({
+      ...formData,
+      isSpell: Boolean(formData.isSpell)
+    });
   };
 
   const toggleCategory = (cat: SkillCategory) => {
@@ -74,45 +108,47 @@ const SubSkillFormModal: React.FC<SubSkillFormModalProps> = ({ initialData, onSa
 
   const updateCategoryData = (field: 'description' | 'levelEffects', value: any, index?: number) => {
       if (activeTab === '其他') {
-          if (field === 'description') setFormData({ ...formData, description: value });
+          if (field === 'description') setFormData(prev => ({ ...prev, description: value }));
           
           if (field === 'levelEffects' && typeof index === 'number') {
-              let currentArr = formData.levelEffects || [];
-              // Resize to 3 if needed
-              if (!Array.isArray(currentArr) || currentArr.length !== 3) {
-                  currentArr = ['', '', '']; 
-              }
-              const newEffects = [...currentArr];
-              newEffects[index] = value;
-              setFormData({ ...formData, levelEffects: newEffects });
+              setFormData(prev => {
+                  let currentArr = prev.levelEffects || [];
+                  if (!Array.isArray(currentArr) || currentArr.length !== 3) {
+                      currentArr = ['', '', '']; 
+                  }
+                  const newEffects = [...currentArr];
+                  newEffects[index] = value;
+                  return { ...prev, levelEffects: newEffects };
+              });
           }
           return;
       }
 
       const cat = activeTab as SkillCategory;
-      const currentData = formData.categoryData?.[cat] || { description: '', levelEffects: ['', '', ''] };
-      
-      let updatedData: MainSkillCategoryData;
+      setFormData(prev => {
+          const currentData = prev.categoryData?.[cat] || { description: '', levelEffects: ['', '', ''] };
+          let updatedData: MainSkillCategoryData;
 
-      if (field === 'description') {
-          updatedData = { ...currentData, description: value };
-      } else {
-          let currentArr = currentData.levelEffects || [];
-          if (!Array.isArray(currentArr) || currentArr.length !== 3) {
-              currentArr = ['', '', ''];
+          if (field === 'description') {
+              updatedData = { ...currentData, description: value };
+          } else {
+              let currentArr = currentData.levelEffects || [];
+              if (!Array.isArray(currentArr) || currentArr.length !== 3) {
+                  currentArr = ['', '', ''];
+              }
+              const newEffects = [...currentArr];
+              if (typeof index === 'number') newEffects[index] = value;
+              updatedData = { ...currentData, levelEffects: newEffects };
           }
-          const newEffects = [...currentArr];
-          if (typeof index === 'number') newEffects[index] = value;
-          updatedData = { ...currentData, levelEffects: newEffects };
-      }
 
-      setFormData(prev => ({
-          ...prev,
-          categoryData: {
-              ...prev.categoryData,
-              [cat]: updatedData
-          }
-      }));
+          return {
+              ...prev,
+              categoryData: {
+                  ...prev.categoryData,
+                  [cat]: updatedData
+              }
+          };
+      });
   };
 
   const getCurrentValues = () => {
@@ -184,14 +220,23 @@ const SubSkillFormModal: React.FC<SubSkillFormModalProps> = ({ initialData, onSa
                 </div>
                 <div>
                     <label className="block text-xs font-bold text-slate-400 uppercase mb-1">咒文設定</label>
-                    <label className="flex items-center gap-2 cursor-pointer bg-slate-800 p-1.5 rounded-lg border border-slate-600 h-[38px] hover:border-purple-500/50 transition">
+                    <label 
+                        onClick={() => setFormData(prev => ({ ...prev, isSpell: !prev.isSpell }))}
+                        className={`flex items-center gap-2 cursor-pointer p-1.5 rounded-lg border h-[38px] transition select-none ${
+                            formData.isSpell 
+                                ? 'bg-purple-950/80 border-purple-500 text-purple-200 shadow-md ring-1 ring-purple-500/50' 
+                                : 'bg-slate-800 border-slate-600 text-slate-400 hover:border-slate-500 hover:text-slate-300'
+                        }`}
+                    >
                         <input 
                             type="checkbox" 
-                            checked={!!formData.isSpell} 
-                            onChange={e => setFormData({...formData, isSpell: e.target.checked})} 
-                            className="w-4 h-4 ml-1 text-purple-500 rounded focus:ring-purple-500 border-slate-600 bg-slate-800"
+                            checked={Boolean(formData.isSpell)} 
+                            onChange={e => { e.stopPropagation(); setFormData(prev => ({ ...prev, isSpell: e.target.checked })); }} 
+                            className="w-4 h-4 ml-1 text-purple-500 rounded focus:ring-purple-500 border-slate-600 bg-slate-800 cursor-pointer"
                         />
-                        <span className="text-sm font-bold text-purple-300">🔮 設定為咒文</span>
+                        <span className="text-sm font-bold flex items-center gap-1">
+                            <span>🔮</span> 設定為咒文 {formData.isSpell ? <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-900 border border-purple-600 text-purple-200">是</span> : <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-700 text-slate-400">否</span>}
+                        </span>
                     </label>
                 </div>
             </div>

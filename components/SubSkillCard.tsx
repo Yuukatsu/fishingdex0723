@@ -51,6 +51,11 @@ const SubSkillCard: React.FC<SubSkillCardProps> = ({ skill, isDevMode, onEdit, o
             <div className="flex items-center gap-2 min-w-0">
                 <h3 className="text-base font-bold truncate text-white">{skill.name}</h3>
             </div>
+            {skill.isSpell && (
+                <span className="text-[10px] px-2 py-0.5 rounded border whitespace-nowrap flex-shrink-0 bg-purple-900/60 text-purple-300 border-purple-700 font-bold flex items-center gap-1 shadow-sm">
+                    🔮 咒文
+                </span>
+            )}
         </div>
 
         {/* Category Tabs */}

@@ -586,11 +586,26 @@ const App: React.FC = () => {
           snapshot.forEach((doc) => {
               const data = doc.data() as any;
               fetchedSkills.push({
-                  id: doc.id, name: data.name || '未命名', type: data.type || '常駐型', categories: data.categories || [], categoryData: data.categoryData || {}, description: data.description || '', levelEffects: data.levelEffects || [], acquisitionType: data.acquisitionType, specialAcquisitionSource: data.specialAcquisitionSource
+                  id: doc.id,
+                  name: data.name || '未命名',
+                  type: data.type || '常駐型',
+                  isSpell: !!data.isSpell,
+                  isVisible: data.isVisible !== false,
+                  categories: data.categories || [],
+                  categoryData: data.categoryData || {},
+                  description: data.description || '',
+                  levelEffects: data.levelEffects || [],
+                  acquisitionType: data.acquisitionType,
+                  specialAcquisitionSource: data.specialAcquisitionSource
               });
           });
           fetchedSkills.sort((a, b) => a.name.localeCompare(b.name));
           setSubSkillList(fetchedSkills);
+          setSelectedDetailSubSkill(prev => {
+              if (!prev) return null;
+              const updated = fetchedSkills.find(s => s.id === prev.id);
+              return updated || prev;
+          });
       });
       return () => unsubscribe();
   }, []);
@@ -655,10 +670,14 @@ const App: React.FC = () => {
                   tags: data.tags || [], 
                   summary: data.summary || '', 
                   content: data.content || '', 
-                  images: Array.isArray(data.images) ? data.images.map((img: any) => ({
-                      url: img?.url || '',
-                      caption: img?.caption || ''
-                  })) : [],
+                  images: Array.isArray(data.images) ? data.images.map((img: any) => {
+                      const text = typeof img === 'string' ? '' : (img?.caption ?? img?.description ?? img?.desc ?? '');
+                      return {
+                          url: typeof img === 'string' ? img : (img?.url || ''),
+                          caption: text,
+                          description: text
+                      };
+                  }) : [],
                   updatedAt: data.updatedAt || 0 
               });
           });
@@ -1143,7 +1162,73 @@ const App: React.FC = () => {
   const handleSaveBattleFormSkill = async (skill: BattleFormSkill) => { if (!db || !currentUser) return alert("權限不足"); try { const id = skill.id || Date.now().toString(); const dataToSave = { ...skill, id }; Object.keys(dataToSave).forEach(key => { if ((dataToSave as any)[key] === undefined) delete (dataToSave as any)[key]; }); await setDoc(doc(db, "battle_form_skills", id), dataToSave); setIsBattleFormSkillFormOpen(false); setEditingBattleFormSkill(null); } catch (e: any) { alert(`儲存失敗: ${e.message}`); } };
   const handleDeleteBattleFormSkill = async (id: string) => { if (!db || !currentUser) return; if (window.confirm("確定要刪除此戰鬥特性嗎？")) { try { await deleteDoc(doc(db, "battle_form_skills", id)); } catch(e: any) { alert("刪除失敗"); } } };
 
-  const handleSaveSubSkill = async (skill: SubSkill) => { if (!db || !currentUser) return alert("權限不足"); try { const id = skill.id || Date.now().toString(); const dataToSave = { ...skill, id }; Object.keys(dataToSave).forEach(key => { if ((dataToSave as any)[key] === undefined) delete (dataToSave as any)[key]; }); await setDoc(doc(db, "sub_skills", id), dataToSave); setIsSubSkillFormOpen(false); setEditingSubSkill(null); } catch (e: any) { alert(`儲存失敗: ${e.message}`); } };
+  const handleSaveSubSkill = async (skill: SubSkill) => { 
+    if (!currentUser) {
+      alert("⚠️ 尚未登入管理員帳號：\n請先登入後才能儲存副技能至 Firebase 喔！");
+      return;
+    }
+    if (!db) return alert("資料庫未連接"); 
+    try { 
+      const id = skill.id || Date.now().toString(); 
+
+      // Deep clean categoryData to prevent any undefined values from causing Firestore setDoc failure
+      const cleanCategoryData: any = {};
+      if (skill.categoryData) {
+        Object.keys(skill.categoryData).forEach(cat => {
+          const catData = (skill.categoryData as any)[cat];
+          if (catData) {
+            cleanCategoryData[cat] = {
+              description: catData.description || '',
+              levelEffects: Array.isArray(catData.levelEffects)
+                ? catData.levelEffects.map((e: any) => (e !== undefined && e !== null) ? String(e) : '')
+                : ['', '', '']
+            };
+          }
+        });
+      }
+
+      const cleanLevelEffects = Array.isArray(skill.levelEffects)
+        ? skill.levelEffects.map((e: any) => (e !== undefined && e !== null) ? String(e) : '')
+        : ['', '', ''];
+
+      const dataToSave: any = { 
+        ...skill, 
+        id, 
+        isSpell: Boolean(skill.isSpell),
+        isVisible: skill.isVisible !== false,
+        categories: skill.categories || [],
+        categoryData: cleanCategoryData,
+        description: skill.description || '',
+        levelEffects: cleanLevelEffects,
+        acquisitionType: skill.acquisitionType || 'regular',
+        specialAcquisitionSource: skill.specialAcquisitionSource || ''
+      }; 
+
+      Object.keys(dataToSave).forEach(key => { 
+        if (dataToSave[key] === undefined) delete dataToSave[key]; 
+      }); 
+
+      await setDoc(doc(db, "sub_skills", id), dataToSave); 
+      setSubSkillList(prev => {
+        const idx = prev.findIndex(s => s.id === id);
+        if (idx >= 0) {
+          const updated = [...prev];
+          updated[idx] = dataToSave;
+          return updated;
+        }
+        return [dataToSave, ...prev];
+      });
+      setSelectedDetailSubSkill(prev => {
+        if (prev && prev.id === id) return dataToSave;
+        return prev;
+      });
+      setIsSubSkillFormOpen(false); 
+      setEditingSubSkill(null); 
+    } catch (e: any) { 
+      console.error("Save sub skill error:", e);
+      alert(`儲存失敗: ${e.message}`); 
+    } 
+  };
   const handleDeleteSubSkill = async (id: string) => { if (!db || !currentUser) return; if (window.confirm("確定要刪除此副技能嗎？")) { try { await deleteDoc(doc(db, "sub_skills", id)); } catch(e: any) { alert("刪除失敗"); } } };
 
   const handleSaveSpecialPartner = async (partner: SpecialPartner) => {
@@ -1272,13 +1357,21 @@ const App: React.FC = () => {
   };
 
   const handleSaveGuide = async (guide: SystemGuide) => { 
-    if (!db || !currentUser) return alert("權限不足"); 
+    if (!currentUser) {
+      alert("⚠️ 尚未登入管理員帳號：\n請先登入擁有者信箱，才能儲存說明筆記至 Firebase！");
+      return;
+    }
+    if (!db) return alert("資料庫未連接"); 
     try { 
       const id = guide.id || Date.now().toString(); 
-      const cleanImages = (guide.images || []).map(img => ({
-        url: img.url || '',
-        caption: img.caption || ''
-      }));
+      const cleanImages = (guide.images || []).map((img: any) => {
+        const text = typeof img === 'string' ? '' : (img?.caption ?? img?.description ?? img?.desc ?? '');
+        return {
+          url: typeof img === 'string' ? img : (img?.url || ''),
+          caption: text,
+          description: text
+        };
+      });
       const dataToSave: any = { 
         ...guide, 
         id,
@@ -1288,6 +1381,19 @@ const App: React.FC = () => {
         if (dataToSave[key] === undefined) delete dataToSave[key]; 
       }); 
       await setDoc(doc(db, "system_guides", id), dataToSave); 
+      setSystemGuides(prev => {
+        const idx = prev.findIndex(g => g.id === id);
+        if (idx >= 0) {
+          const updated = [...prev];
+          updated[idx] = dataToSave;
+          return updated;
+        }
+        return [dataToSave, ...prev];
+      });
+      setSelectedDetailGuide(prev => {
+        if (prev && prev.id === id) return dataToSave;
+        return prev;
+      });
       setIsGuideFormOpen(false); 
       setEditingGuide(null); 
     } catch (e: any) { 
@@ -2212,7 +2318,16 @@ const App: React.FC = () => {
       {isMainSkillFormOpen && <MainSkillFormModal initialData={editingMainSkill} onSave={handleSaveMainSkill} onClose={() => setIsMainSkillFormOpen(false)} />}
       {isSpecialMainSkillFormOpen && <SpecialMainSkillFormModal initialData={editingSpecialMainSkill} onSave={handleSaveSpecialMainSkill} onClose={() => setIsSpecialMainSkillFormOpen(false)} />}
       {isBattleFormSkillFormOpen && <BattleFormSkillFormModal initialData={editingBattleFormSkill} onSave={handleSaveBattleFormSkill} onClose={() => setIsBattleFormSkillFormOpen(false)} />}
-      {isSubSkillFormOpen && <SubSkillFormModal initialData={editingSubSkill} onSave={handleSaveSubSkill} onClose={() => setIsSubSkillFormOpen(false)} />}
+      {isSubSkillFormOpen && (
+          <SubSkillFormModal 
+              initialData={editingSubSkill} 
+              onSave={handleSaveSubSkill} 
+              onClose={() => { 
+                  setIsSubSkillFormOpen(false); 
+                  setEditingSubSkill(null); 
+              }} 
+          />
+      )}
       {isDevMode && isSpecialPartnerFormOpen && (
           <SpecialPartnerFormModal 
               initialData={editingSpecialPartner}
@@ -2257,7 +2372,18 @@ const App: React.FC = () => {
       {selectedDetailMainSkill && <MainSkillDetailModal skill={selectedDetailMainSkill} onClose={() => setSelectedDetailMainSkill(null)} />}
       {selectedDetailSpecialMainSkill && <SpecialMainSkillDetailModal skill={selectedDetailSpecialMainSkill} initialCategory={selectedDetailSpecialMainSkillCategory} onClose={() => { setSelectedDetailSpecialMainSkill(null); setSelectedDetailSpecialMainSkillCategory(null); }} />}
       {selectedDetailBattleFormSkill && <BattleFormSkillDetailModal skill={selectedDetailBattleFormSkill} onClose={() => setSelectedDetailBattleFormSkill(null)} />}
-      {selectedDetailSubSkill && <SubSkillDetailModal skill={selectedDetailSubSkill} onClose={() => setSelectedDetailSubSkill(null)} />}
+      {selectedDetailSubSkill && (
+          <SubSkillDetailModal 
+              skill={selectedDetailSubSkill} 
+              onClose={() => setSelectedDetailSubSkill(null)} 
+              isDevMode={isDevMode}
+              onEdit={(s) => {
+                  setSelectedDetailSubSkill(null);
+                  setEditingSubSkill(s);
+                  setIsSubSkillFormOpen(true);
+              }}
+          />
+      )}
       {isGuideFormOpen && <SystemGuideFormModal initialData={editingGuide} currentCategory={guideSubTab === 'all' ? 'fishing' : guideSubTab} onSave={handleSaveGuide} onClose={() => { setIsGuideFormOpen(false); setEditingGuide(null); }} />}
       {selectedDetailGuide && <SystemGuideDetailModal guide={selectedDetailGuide} onClose={() => setSelectedDetailGuide(null)} />}
       {selectedDetailFish && <FishDetailModal fish={selectedDetailFish} onClose={() => setSelectedDetailFish(null)} huanyeIconUrl={huanyeIconUrl} onIconUpload={handleUpdateHuanyeIcon} isDevMode={isDevMode} itemList={itemList} />}
