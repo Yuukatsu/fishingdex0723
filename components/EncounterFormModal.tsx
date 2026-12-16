@@ -22,7 +22,8 @@ const EncounterFormModal: React.FC<EncounterFormModalProps> = ({ initialData, on
       eggGroups: [],
       dropItems: [],
       imageUrl: '',
-      order: 0
+      order: 0,
+      requiresBait: false
   });
 
   const [dropItemInput, setDropItemInput] = useState('');
@@ -56,9 +57,12 @@ const EncounterFormModal: React.FC<EncounterFormModalProps> = ({ initialData, on
 
   useEffect(() => {
     if (initialData) {
-      setFormData(initialData);
+      setFormData({
+        ...initialData,
+        requiresBait: !!initialData.requiresBait
+      });
     } else {
-      setFormData(prev => ({ ...prev, scene: currentScene }));
+      setFormData(prev => ({ ...prev, scene: currentScene, requiresBait: false }));
     }
   }, [initialData, currentScene]);
 
@@ -93,7 +97,10 @@ const EncounterFormModal: React.FC<EncounterFormModalProps> = ({ initialData, on
       alert("請填寫夥伴名稱");
       return;
     }
-    onSave(formData);
+    onSave({
+      ...formData,
+      requiresBait: formData.scene !== '限時活動' && formData.rarity === '特殊' ? !!formData.requiresBait : false
+    });
   };
 
   return (
@@ -148,6 +155,29 @@ const EncounterFormModal: React.FC<EncounterFormModalProps> = ({ initialData, on
                     <select value={formData.rarity} onChange={e => setFormData({...formData, rarity: e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-indigo-500">
                       {ENCOUNTER_RARITIES.map(r => <option key={r} value={r}>{r}</option>)}
                     </select>
+                  </div>
+                )}
+
+                {/* Requires Bait (Special Rarity Only) */}
+                {formData.scene !== '限時活動' && formData.rarity === '特殊' && (
+                  <div className="col-span-full">
+                    <label className={`flex items-center gap-3 cursor-pointer p-3 rounded-lg border transition select-none ${
+                      formData.requiresBait
+                        ? 'bg-amber-950/50 border-amber-500 text-amber-200 shadow-md'
+                        : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                    }`}>
+                      <input
+                        type="checkbox"
+                        checked={!!formData.requiresBait}
+                        onChange={e => setFormData({ ...formData, requiresBait: e.target.checked })}
+                        className="w-4 h-4 text-amber-500 rounded focus:ring-amber-500 border-slate-600 bg-slate-800 cursor-pointer"
+                      />
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-base">🪱</span>
+                        <span className="text-sm font-bold">需要誘餌</span>
+                        <span className="text-xs text-slate-400">（標記後外部的夥伴圖示框將顯示專屬色框與特效）</span>
+                      </div>
+                    </label>
                   </div>
                 )}
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { BattleFormSkill } from '../types';
 
 interface BattleFormSkillCardProps {
@@ -23,9 +23,52 @@ const BattleFormSkillCard: React.FC<BattleFormSkillCardProps> = ({
   const isExclusive = skill.traitType === '專屬特性';
   const isRare = skill.traitType === '稀有特性';
 
-  let displayImage = skill.partner?.imageUrl;
-  if (isPrimal && skill.partner?.primalImageUrl && skill.traitType === '額外特性') displayImage = skill.partner.primalImageUrl;
-  else if (isMega && skill.partner?.megaImageUrl && skill.traitType === '額外特性') displayImage = skill.partner.megaImageUrl;
+  const partnerImages = useMemo(() => {
+    if (isPermanent || isRare) return [];
+    if (isPrimal) {
+      if (skill.partner?.primalImageUrls && skill.partner.primalImageUrls.length > 0) {
+        return skill.partner.primalImageUrls.filter(Boolean);
+      }
+      if (skill.partner?.primalImageUrl) return [skill.partner.primalImageUrl];
+      return skill.partner?.imageUrl ? [skill.partner.imageUrl] : [];
+    }
+    if (isMega) {
+      if (skill.partner?.megaImageUrls && skill.partner.megaImageUrls.length > 0) {
+        return skill.partner.megaImageUrls.filter(Boolean);
+      }
+      if (skill.partner?.megaImageUrl) return [skill.partner.megaImageUrl];
+      return skill.partner?.imageUrl ? [skill.partner.imageUrl] : [];
+    }
+    if (skill.partner?.imageUrls && skill.partner.imageUrls.length > 0) {
+      return skill.partner.imageUrls.filter(Boolean);
+    }
+    return skill.partner?.imageUrl ? [skill.partner.imageUrl] : [];
+  }, [skill, isPermanent, isRare, isPrimal, isMega]);
+
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [isTransitioning, setIsTransitioning] = useState(true);
+
+  useEffect(() => {
+    setIsTransitioning(false);
+    setSlideIndex(0);
+  }, [skill.id, partnerImages.length]);
+
+  useEffect(() => {
+    if (partnerImages.length <= 1) return;
+    if (slideIndex >= partnerImages.length) {
+      const resetTimer = setTimeout(() => {
+        setIsTransitioning(false);
+        setSlideIndex(0);
+      }, 500);
+      return () => clearTimeout(resetTimer);
+    } else {
+      const nextTimer = setTimeout(() => {
+        setIsTransitioning(true);
+        setSlideIndex(prev => prev + 1);
+      }, 2000);
+      return () => clearTimeout(nextTimer);
+    }
+  }, [slideIndex, partnerImages.length]);
 
   // Visual theming based on trait type and form
   let borderColor = (isPermanent || isRare) ? 'border-cyan-500/50 hover:border-cyan-500' : (isExclusive ? 'border-amber-500/50 hover:border-amber-500' : (isPrimal ? 'border-red-500/50 hover:border-red-500' : 'border-fuchsia-500/50 hover:border-fuchsia-500'));
@@ -41,8 +84,19 @@ const BattleFormSkillCard: React.FC<BattleFormSkillCardProps> = ({
         {!(isPermanent || isRare) && (
             <div className="flex flex-col items-center gap-2 flex-shrink-0 w-20">
                 <div className={`w-16 h-16 rounded-xl bg-slate-900 border ${imgBorderColor} overflow-hidden flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform relative`}>
-                    {displayImage ? (
-                        <img src={displayImage} className="w-full h-full object-contain [image-rendering:pixelated]" alt="Partner" />
+                    {partnerImages.length > 1 ? (
+                        <div
+                            className={`flex w-full h-full ${isTransitioning ? 'transition-transform duration-500 ease-in-out' : ''}`}
+                            style={{ transform: `translateX(-${slideIndex * 100}%)` }}
+                        >
+                            {[...partnerImages, partnerImages[0]].map((imgSrc, idx) => (
+                                <div key={idx} className="w-full h-full flex-shrink-0 flex items-center justify-center">
+                                    <img src={imgSrc} className="w-full h-full object-contain [image-rendering:pixelated]" alt={`Partner ${idx + 1}`} />
+                                </div>
+                            ))}
+                        </div>
+                    ) : partnerImages.length === 1 ? (
+                        <img src={partnerImages[0]} className="w-full h-full object-contain [image-rendering:pixelated]" alt="Partner" />
                     ) : (
                         <span className="text-2xl">👤</span>
                     )}

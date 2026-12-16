@@ -25,11 +25,11 @@ const AdventureMapDetailModal: React.FC<AdventureMapDetailModalProps> = ({ mapDa
               // Dense Item Grid
               <div className="grid grid-cols-2 min-[450px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
                   {items.map((mapItem, idx) => {
-                      const id = typeof mapItem === 'string' ? mapItem : mapItem.id; // Compatibility check
-                      const isLowRate = typeof mapItem === 'object' ? mapItem.isLowRate : false;
-                      const isPerfectQuality = typeof mapItem === 'object' ? mapItem.isPerfectQuality : false;
-                      const skillName = typeof mapItem === 'object' ? mapItem.skillName : undefined;
-                      const uniqueKey = typeof mapItem === 'object' && mapItem.uniqueKey ? mapItem.uniqueKey : `${id}-${idx}`;
+                      const id = typeof mapItem === 'string' ? mapItem : (mapItem?.id || ''); // Compatibility check
+                      const isLowRate = typeof mapItem === 'object' && mapItem !== null ? mapItem.isLowRate : false;
+                      const isPerfectQuality = typeof mapItem === 'object' && mapItem !== null ? mapItem.isPerfectQuality : false;
+                      const skillName = typeof mapItem === 'object' && mapItem !== null ? mapItem.skillName : undefined;
+                      const uniqueKey = typeof mapItem === 'object' && mapItem !== null && mapItem.uniqueKey ? mapItem.uniqueKey : `${id}-${idx}`;
                       const item = itemList.find(i => i.id === id);
 
                       return (
@@ -64,18 +64,14 @@ const AdventureMapDetailModal: React.FC<AdventureMapDetailModalProps> = ({ mapDa
   );
 
   // Normalize data for rendering (in case old data still exists in state before refresh)
-  const safeDrops: AdventureMapItem[] = (mapData.dropItemIds || []).map((i: any) => 
-    typeof i === 'string' ? { id: i, isLowRate: false } : i
-  );
-  const safeRewards: AdventureMapItem[] = (mapData.rewardItemIds || []).map((i: any) => 
-    typeof i === 'string' ? { id: i, isLowRate: false } : i
-  );
-  const safePossibleHeld: AdventureMapItem[] = (mapData.possibleHeldItems || []).map((i: any) => 
-    typeof i === 'string' ? { id: i, isLowRate: false } : i
-  );
-  const safeRumoredTreasures: AdventureMapItem[] = (mapData.rumoredTreasureItemIds || []).map((i: any) => 
-    typeof i === 'string' ? { id: i, isLowRate: false } : i
-  );
+  const normalizeMapItems = (arr: any): AdventureMapItem[] =>
+    (Array.isArray(arr) ? arr : []).filter(Boolean).map((i: any) =>
+      typeof i === 'string' ? { id: i, isLowRate: false } : i
+    );
+  const safeDrops: AdventureMapItem[] = normalizeMapItems(mapData.dropItemIds);
+  const safeRewards: AdventureMapItem[] = normalizeMapItems(mapData.rewardItemIds);
+  const safePossibleHeld: AdventureMapItem[] = normalizeMapItems(mapData.possibleHeldItems);
+  const safeRumoredTreasures: AdventureMapItem[] = normalizeMapItems(mapData.rumoredTreasureItemIds);
 
   // Buddy Logic (Updated limit to 19)
   const BUDDY_LIMIT = 19;

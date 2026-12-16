@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { BattleFormSkill } from '../types';
 
 interface BattleFormSkillDetailModalProps {
@@ -13,9 +13,52 @@ const BattleFormSkillDetailModal: React.FC<BattleFormSkillDetailModalProps> = ({
   const isExclusive = skill.traitType === '專屬特性';
   const isRare = skill.traitType === '稀有特性';
 
-  let currentImage = skill.partner?.imageUrl || '';
-  if (isPrimal && skill.partner?.primalImageUrl && skill.traitType === '額外特性') currentImage = skill.partner.primalImageUrl;
-  else if (isMega && skill.partner?.megaImageUrl && skill.traitType === '額外特性') currentImage = skill.partner.megaImageUrl;
+  const partnerImages = useMemo(() => {
+    if (isPermanent || isRare) return [];
+    if (isPrimal) {
+      if (skill.partner?.primalImageUrls && skill.partner.primalImageUrls.length > 0) {
+        return skill.partner.primalImageUrls.filter(Boolean);
+      }
+      if (skill.partner?.primalImageUrl) return [skill.partner.primalImageUrl];
+      return skill.partner?.imageUrl ? [skill.partner.imageUrl] : [];
+    }
+    if (isMega) {
+      if (skill.partner?.megaImageUrls && skill.partner.megaImageUrls.length > 0) {
+        return skill.partner.megaImageUrls.filter(Boolean);
+      }
+      if (skill.partner?.megaImageUrl) return [skill.partner.megaImageUrl];
+      return skill.partner?.imageUrl ? [skill.partner.imageUrl] : [];
+    }
+    if (skill.partner?.imageUrls && skill.partner.imageUrls.length > 0) {
+      return skill.partner.imageUrls.filter(Boolean);
+    }
+    return skill.partner?.imageUrl ? [skill.partner.imageUrl] : [];
+  }, [skill, isPermanent, isRare, isPrimal, isMega]);
+
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [isTransitioning, setIsTransitioning] = useState(true);
+
+  useEffect(() => {
+    setIsTransitioning(false);
+    setSlideIndex(0);
+  }, [skill.id, partnerImages.length]);
+
+  useEffect(() => {
+    if (partnerImages.length <= 1) return;
+    if (slideIndex >= partnerImages.length) {
+      const resetTimer = setTimeout(() => {
+        setIsTransitioning(false);
+        setSlideIndex(0);
+      }, 500);
+      return () => clearTimeout(resetTimer);
+    } else {
+      const nextTimer = setTimeout(() => {
+        setIsTransitioning(true);
+        setSlideIndex(prev => prev + 1);
+      }, 2000);
+      return () => clearTimeout(nextTimer);
+    }
+  }, [slideIndex, partnerImages.length]);
 
   let themeBorder = (isPermanent || isRare) ? 'border-cyan-500/60' : (isExclusive ? 'border-amber-500/60' : (isPrimal ? 'border-red-500/60' : 'border-fuchsia-500/60'));
   let themeShadow = (isPermanent || isRare) ? 'shadow-[0_0_30px_rgba(6,182,212,0.2)]' : (isExclusive ? 'shadow-[0_0_30px_rgba(245,158,11,0.2)]' : (isPrimal ? 'shadow-[0_0_30px_rgba(239,68,68,0.3)]' : 'shadow-[0_0_30px_rgba(217,70,239,0.2)]'));
@@ -35,16 +78,27 @@ const BattleFormSkillDetailModal: React.FC<BattleFormSkillDetailModalProps> = ({
             <div className="flex gap-4 items-center">
                 {!(isPermanent || isRare) && (
                     <div className={`w-20 h-20 rounded-xl bg-slate-900 border-2 flex items-center justify-center shadow-lg overflow-hidden flex-shrink-0 transition-all duration-500 relative ${imgBorder}`}>
-                        <div className={`absolute inset-0 ${skill.traitType === '額外特性' ? (isPrimal ? 'bg-red-500/10' : 'bg-fuchsia-500/10') : ''} animate-pulse pointer-events-none`}></div>
+                        <div className={`absolute inset-0 ${skill.traitType === '額外特性' ? (isPrimal ? 'bg-red-500/10' : 'bg-fuchsia-500/10') : ''} animate-pulse pointer-events-none z-10`}></div>
                         
-                        {currentImage ? (
-                            <img src={currentImage} className="w-full h-full object-contain [image-rendering:pixelated]" />
+                        {partnerImages.length > 1 ? (
+                            <div
+                                className={`flex w-full h-full ${isTransitioning ? 'transition-transform duration-500 ease-in-out' : ''}`}
+                                style={{ transform: `translateX(-${slideIndex * 100}%)` }}
+                            >
+                                {[...partnerImages, partnerImages[0]].map((imgSrc, idx) => (
+                                    <div key={idx} className="w-full h-full flex-shrink-0 flex items-center justify-center">
+                                        <img src={imgSrc} className="w-full h-full object-contain [image-rendering:pixelated]" alt={`Partner ${idx + 1}`} />
+                                    </div>
+                                ))}
+                            </div>
+                        ) : partnerImages.length === 1 ? (
+                            <img src={partnerImages[0]} className="w-full h-full object-contain [image-rendering:pixelated]" />
                         ) : (
                             <span className="text-3xl">👤</span>
                         )}
                         
                         {skill.traitType === '額外特性' && (
-                            <div className="absolute bottom-0 right-0">
+                            <div className="absolute bottom-0 right-0 z-20">
                                 {isPrimal ? (
                                     <span className="text-[10px] font-black bg-gradient-to-r from-red-600 to-orange-600 text-white px-1 leading-none rounded-tl shadow-sm">Ω</span>
                                 ) : (
@@ -68,6 +122,15 @@ const BattleFormSkillDetailModal: React.FC<BattleFormSkillDetailModalProps> = ({
                             {skill.traitType || '額外特性'} {(skill.traitType === '額外特性' && isPrimal) ? '(原始回歸)' : (skill.traitType === '額外特性' && isMega ? '(MEGA)' : '')}
                         </span>
                     </div>
+                    {partnerImages.length > 1 && (
+                        <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                            {partnerImages.map((imgSrc, idx) => (
+                                <div key={idx} className={`w-7 h-7 rounded-md bg-slate-900 border overflow-hidden flex items-center justify-center ${(slideIndex % partnerImages.length) === idx ? (isPrimal ? 'border-red-400' : isMega ? 'border-fuchsia-400' : 'border-amber-400') : 'border-slate-700 opacity-60'}`}>
+                                    <img src={imgSrc} className="w-full h-full object-contain [image-rendering:pixelated]" alt={`Partner thumb ${idx + 1}`} />
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
             <button onClick={onClose} className="text-slate-400 hover:text-white transition bg-slate-800 w-8 h-8 rounded-full flex items-center justify-center">✕</button>

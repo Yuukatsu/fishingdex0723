@@ -7,12 +7,13 @@ interface EncounterDetailModalProps {
   onClose: () => void;
   isDevMode: boolean;
   onEdit: (partner: EncounterPartner) => void;
+  onDuplicate?: (partner: EncounterPartner) => void;
   onDelete: (id: string) => void;
   itemList: Item[];
   onItemClick: (item: Item, tab?: 'normal' | 'perfect') => void;
 }
 
-const EncounterDetailModal: React.FC<EncounterDetailModalProps> = ({ partner, onClose, isDevMode, onEdit, onDelete, itemList, onItemClick }) => {
+const EncounterDetailModal: React.FC<EncounterDetailModalProps> = ({ partner, onClose, isDevMode, onEdit, onDuplicate, onDelete, itemList, onItemClick }) => {
   return (
     <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50 animate-fadeIn" onClick={onClose}>
       <div 
@@ -29,12 +30,17 @@ const EncounterDetailModal: React.FC<EncounterDetailModalProps> = ({ partner, on
             
             <button onClick={onClose} className="absolute top-4 right-4 bg-black/50 hover:bg-black/80 text-white w-8 h-8 rounded-full flex items-center justify-center transition backdrop-blur-sm z-10">✕</button>
             <div className="absolute top-4 left-4 flex flex-col gap-2">
-                <span className="bg-indigo-600/90 text-white px-3 py-1 rounded-full text-xs font-bold border border-indigo-500 shadow-lg backdrop-blur-sm">
+                <span className="bg-indigo-600/90 text-white px-3 py-1 rounded-full text-xs font-bold border border-indigo-500 shadow-lg backdrop-blur-sm w-fit">
                     {partner.scene}
                 </span>
-                <span className="bg-slate-900/90 text-slate-300 px-3 py-1 rounded-full text-xs font-bold border border-slate-700 shadow-lg backdrop-blur-sm">
+                <span className="bg-slate-900/90 text-slate-300 px-3 py-1 rounded-full text-xs font-bold border border-slate-700 shadow-lg backdrop-blur-sm w-fit">
                     {partner.rarity}
                 </span>
+                {partner.rarity === '特殊' && partner.requiresBait && (
+                    <span className="bg-amber-600/90 text-white px-3 py-1 rounded-full text-xs font-bold border border-amber-400 shadow-lg backdrop-blur-sm flex items-center gap-1 w-fit">
+                        <span>🪱</span> 需要誘餌
+                    </span>
+                )}
             </div>
         </div>
 
@@ -138,7 +144,7 @@ const EncounterDetailModal: React.FC<EncounterDetailModalProps> = ({ partner, on
             {/* Dev Controls */}
             {isDevMode && (
                 <div className="mt-8 pt-4 border-t border-slate-800 flex justify-end gap-2">
-                    <button onClick={() => { onEdit(partner); onClose(); }} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded font-bold text-sm transition">
+                    <button onClick={() => { onDuplicate && onDuplicate(partner); onClose(); }} className="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded font-bold text-sm transition">複製</button><button onClick={() => { onEdit(partner); onClose(); }} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded font-bold text-sm transition">
                         編輯
                     </button>
                     <button onClick={() => { onDelete(partner.id); onClose(); }} className="px-4 py-2 bg-red-900/50 hover:bg-red-600 text-red-200 hover:text-white rounded font-bold text-sm transition border border-red-800 hover:border-red-600">

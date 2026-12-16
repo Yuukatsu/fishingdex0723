@@ -26,6 +26,8 @@ const AdventureMapFormModal: React.FC<AdventureMapFormModalProps> = ({ initialDa
     fieldEffects: [],
     dropItemIds: [],
     rewardItemIds: [],
+    possibleHeldItems: [],
+    rumoredTreasureItemIds: [],
     buddies: []
   });
 
@@ -83,7 +85,17 @@ const AdventureMapFormModal: React.FC<AdventureMapFormModalProps> = ({ initialDa
           buddies: safeBuddies
       });
     } else {
-      setFormData(prev => ({ ...prev, id: Date.now().toString(), order: 99, fieldEffects: [] }));
+      setFormData(prev => ({
+        ...prev,
+        id: Date.now().toString(),
+        order: 99,
+        fieldEffects: [],
+        dropItemIds: [],
+        rewardItemIds: [],
+        possibleHeldItems: [],
+        rumoredTreasureItemIds: [],
+        buddies: []
+      }));
     }
   }, [initialData]);
 
@@ -101,17 +113,11 @@ const AdventureMapFormModal: React.FC<AdventureMapFormModalProps> = ({ initialDa
         finalData.endDate = '';
     }
     
-    // Cleanup undefined values at the top level
-    Object.keys(finalData).forEach(key => {
-        if (finalData[key] === undefined) {
-            delete finalData[key];
-        }
-    });
-
     // Clean up undefined values in nested arrays
-    const cleanArray = (arr: any[]) => {
-        if (!arr) return arr;
-        return arr.map(item => {
+    const cleanArray = (arr: any) => {
+        if (!Array.isArray(arr)) return [];
+        return arr.filter(Boolean).map(item => {
+            if (typeof item !== 'object') return item;
             const cleanItem = { ...item };
             Object.keys(cleanItem).forEach(k => {
                 if (cleanItem[k] === undefined) {
@@ -122,11 +128,19 @@ const AdventureMapFormModal: React.FC<AdventureMapFormModalProps> = ({ initialDa
         });
     };
 
+    finalData.fieldEffects = cleanArray(finalData.fieldEffects);
     finalData.dropItemIds = cleanArray(finalData.dropItemIds);
     finalData.rewardItemIds = cleanArray(finalData.rewardItemIds);
     finalData.possibleHeldItems = cleanArray(finalData.possibleHeldItems);
     finalData.rumoredTreasureItemIds = cleanArray(finalData.rumoredTreasureItemIds);
     finalData.buddies = cleanArray(finalData.buddies);
+
+    // Cleanup undefined values at the top level
+    Object.keys(finalData).forEach(key => {
+        if (finalData[key] === undefined) {
+            delete finalData[key];
+        }
+    });
 
     onSave(finalData as AdventureMap);
   };

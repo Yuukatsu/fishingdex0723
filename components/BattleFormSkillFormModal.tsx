@@ -9,20 +9,28 @@ interface BattleFormSkillFormModalProps {
 }
 
 const BattleFormSkillFormModal: React.FC<BattleFormSkillFormModalProps> = ({ initialData, defaultTraitType, onClose, onSave }) => {
-  const [formData, setFormData] = useState<Omit<BattleFormSkill, 'id'>>({
-      name: initialData?.name || '',
-      cardNumber: initialData?.cardNumber,
-      formType: initialData?.formType || 'mega',
-      description: initialData?.description || '',
-      levelEffects: initialData?.levelEffects || ['', '', '', '', '', ''],
-      partner: initialData?.partner || { imageUrl: '', note: '' },
-      traitType: initialData?.traitType || defaultTraitType || '額外特性',
-      hasAdaptedVersion: initialData?.hasAdaptedVersion || false,
-      acquisitionSource: initialData?.acquisitionSource || '',
-      enhanceCondition: initialData?.enhanceCondition || '',
-      adaptedDescription: initialData?.adaptedDescription || '',
-      adaptedAttributeImageUrl: initialData?.adaptedAttributeImageUrl || '',
-      adaptedAttributeName: initialData?.adaptedAttributeName || '',
+  const [formData, setFormData] = useState<Omit<BattleFormSkill, 'id'>>(() => {
+      const p = initialData?.partner || { imageUrl: '', note: '' };
+      return {
+          name: initialData?.name || '',
+          cardNumber: initialData?.cardNumber,
+          formType: initialData?.formType || 'mega',
+          description: initialData?.description || '',
+          levelEffects: initialData?.levelEffects || ['', '', '', '', '', ''],
+          partner: {
+              ...p,
+              imageUrls: p.imageUrls?.length ? p.imageUrls : (p.imageUrl ? [p.imageUrl] : []),
+              megaImageUrls: p.megaImageUrls?.length ? p.megaImageUrls : (p.megaImageUrl ? [p.megaImageUrl] : []),
+              primalImageUrls: p.primalImageUrls?.length ? p.primalImageUrls : (p.primalImageUrl ? [p.primalImageUrl] : []),
+          },
+          traitType: initialData?.traitType || defaultTraitType || '額外特性',
+          hasAdaptedVersion: initialData?.hasAdaptedVersion || false,
+          acquisitionSource: initialData?.acquisitionSource || '',
+          enhanceCondition: initialData?.enhanceCondition || '',
+          adaptedDescription: initialData?.adaptedDescription || '',
+          adaptedAttributeImageUrl: initialData?.adaptedAttributeImageUrl || '',
+          adaptedAttributeName: initialData?.adaptedAttributeName || '',
+      };
   });
 
   const [saving, setSaving] = useState(false);
@@ -31,51 +39,102 @@ const BattleFormSkillFormModal: React.FC<BattleFormSkillFormModalProps> = ({ ini
   const primalFileInputRef = useRef<HTMLInputElement>(null);
   const adaptedAttributeFileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, type: 'normal' | 'mega' | 'primal' | 'adaptedAttribute') => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        const MAX_SIZE = 128;
-        if (width > MAX_SIZE || height > MAX_SIZE) {
-            const ratio = width > height ? MAX_SIZE / width : MAX_SIZE / height;
-            width *= ratio;
-            height *= ratio;
-        }
-        canvas.width = Math.round(width);
-        canvas.height = Math.round(height);
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.imageSmoothingEnabled = false; 
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL('image/png');
-          
-          if (type === 'adaptedAttribute') {
-              setFormData(prev => ({ ...prev, adaptedAttributeImageUrl: dataUrl }));
-          } else {
-              let fieldName = 'imageUrl';
-              if (type === 'mega') fieldName = 'megaImageUrl';
-              if (type === 'primal') fieldName = 'primalImageUrl';
-
-              setFormData(prev => ({ 
-                  ...prev, 
-                  partner: { 
-                      ...prev.partner, 
-                      [fieldName]: dataUrl 
-                  } 
-              }));
+  const processImageFile = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+          const MAX_SIZE = 128;
+          if (width > MAX_SIZE || height > MAX_SIZE) {
+              const ratio = width > height ? MAX_SIZE / width : MAX_SIZE / height;
+              width *= ratio;
+              height *= ratio;
           }
+          canvas.width = Math.round(width);
+          canvas.height = Math.round(height);
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/png'));
+          } else {
+            resolve('');
+          }
+        };
+        img.onerror = () => resolve('');
+        img.src = event.target?.result as string;
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'normal' | 'mega' | 'primal' | 'adaptedAttribute') => {
+    const files = Array.from(e.target.files || []) as File[];
+    if (files.length === 0) return;
+
+    if (type === 'adaptedAttribute') {
+      const dataUrl = await processImageFile(files[0]);
+      if (dataUrl) setFormData(prev => ({ ...prev, adaptedAttributeImageUrl: dataUrl }));
+      e.target.value = '';
+      return;
+    }
+
+    const uploadedUrls = (await Promise.all(files.map(processImageFile))).filter(Boolean);
+    if (uploadedUrls.length > 0) {
+      let singleField: 'imageUrl' | 'megaImageUrl' | 'primalImageUrl' = 'imageUrl';
+      let arrayField: 'imageUrls' | 'megaImageUrls' | 'primalImageUrls' = 'imageUrls';
+      if (type === 'mega') {
+        singleField = 'megaImageUrl';
+        arrayField = 'megaImageUrls';
+      } else if (type === 'primal') {
+        singleField = 'primalImageUrl';
+        arrayField = 'primalImageUrls';
+      }
+
+      setFormData(prev => {
+        const existing = (prev.partner?.[arrayField] || []) as string[];
+        const merged = [...existing, ...uploadedUrls];
+        return {
+          ...prev,
+          partner: {
+            ...prev.partner,
+            [arrayField]: merged,
+            [singleField]: merged[0] || ''
+          }
+        };
+      });
+    }
+    e.target.value = '';
+  };
+
+  const handleRemovePartnerImage = (type: 'normal' | 'mega' | 'primal', index: number) => {
+    let singleField: 'imageUrl' | 'megaImageUrl' | 'primalImageUrl' = 'imageUrl';
+    let arrayField: 'imageUrls' | 'megaImageUrls' | 'primalImageUrls' = 'imageUrls';
+    if (type === 'mega') {
+      singleField = 'megaImageUrl';
+      arrayField = 'megaImageUrls';
+    } else if (type === 'primal') {
+      singleField = 'primalImageUrl';
+      arrayField = 'primalImageUrls';
+    }
+
+    setFormData(prev => {
+      const existing = [...((prev.partner?.[arrayField] || []) as string[])];
+      existing.splice(index, 1);
+      return {
+        ...prev,
+        partner: {
+          ...prev.partner,
+          [arrayField]: existing,
+          [singleField]: existing[0] || ''
         }
       };
-      img.src = event.target?.result as string;
-    };
-    reader.readAsDataURL(file);
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -85,8 +144,13 @@ const BattleFormSkillFormModal: React.FC<BattleFormSkillFormModalProps> = ({ ini
       setSaving(true);
       try {
           const id = initialData?.id || '';
+          const cleanPartner: any = { ...(formData.partner || { imageUrl: '' }) };
+          Object.keys(cleanPartner).forEach(k => {
+            if (cleanPartner[k] === undefined) delete cleanPartner[k];
+          });
           onSave({
               ...formData,
+              partner: cleanPartner,
               id
           });
       } catch (error: any) {
@@ -111,88 +175,108 @@ const BattleFormSkillFormModal: React.FC<BattleFormSkillFormModalProps> = ({ ini
             <div className="flex gap-6 flex-col sm:flex-row">
             
                       {(formData.traitType === '專屬特性') && (
-                    <div className="flex flex-wrap gap-4 flex-shrink-0 justify-center sm:justify-start max-w-[300px]">
-                        {/* Normal Form Image */}
-                        <div className="flex flex-col gap-2 items-center">
-                            <label className="block text-xs font-bold text-slate-400 uppercase">一般型態</label>
+                    <div className="flex flex-col gap-2 flex-shrink-0 w-full sm:w-56">
+                        <label className="block text-xs font-bold text-slate-400 uppercase">
+                            一般型態夥伴圖示 ({(formData.partner?.imageUrls || []).length})
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                            {(formData.partner?.imageUrls || []).map((imgUrl, idx) => (
+                                <div key={idx} className="w-16 h-16 bg-slate-800 border border-amber-500/60 rounded-xl flex items-center justify-center relative group overflow-hidden">
+                                    <img src={imgUrl} className="w-full h-full object-contain [image-rendering:pixelated]" alt={`Partner ${idx + 1}`} />
+                                    <button
+                                        type="button"
+                                        onClick={() => handleRemovePartnerImage('normal', idx)}
+                                        className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-600 hover:bg-red-500 text-white rounded-full flex items-center justify-center text-[10px] opacity-0 group-hover:opacity-100 transition shadow"
+                                        title="移除"
+                                    >×</button>
+                                </div>
+                            ))}
                             <div 
-                                className="w-20 h-20 bg-slate-800 border-2 border-dashed border-slate-600 rounded-xl flex items-center justify-center cursor-pointer hover:border-slate-500 overflow-hidden relative group"
+                                className="w-16 h-16 bg-slate-800 border-2 border-dashed border-slate-600 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-amber-500 transition relative group"
                                 onClick={() => fileInputRef.current?.click()}
+                                title="可一次選擇多張圖片上傳"
                             >
-                                {formData.partner?.imageUrl ? (
-                                    <img src={formData.partner.imageUrl} className="w-full h-full object-contain [image-rendering:pixelated]" />
-                                ) : (
-                                    <span className="text-xl">👤</span>
-                                )}
-                                <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition text-xs text-white">上傳</div>
+                                <span className="text-lg text-slate-400 group-hover:text-amber-300">＋</span>
+                                <span className="text-[9px] text-slate-400">上傳/多選</span>
                             </div>
-                            <input type="file" ref={fileInputRef} onChange={(e) => handleImageUpload(e, 'normal')} accept="image/*" className="hidden" />
-                            
-                            <input 
-                                type="text" 
-                                value={formData.partner?.note || ''} 
-                                onChange={e => setFormData({...formData, partner: { ...formData.partner, note: e.target.value }})}
-                                placeholder="夥伴名稱..."
-                                className="w-20 bg-slate-800 border border-slate-600 rounded px-1 py-1 text-[10px] text-white text-center font-bold"
-                            />
                         </div>
+                        <input type="file" multiple ref={fileInputRef} onChange={(e) => handleImageUpload(e, 'normal')} accept="image/*" className="hidden" />
+                        
+                        <input 
+                            type="text" 
+                            value={formData.partner?.note || ''} 
+                            onChange={e => setFormData({...formData, partner: { ...formData.partner, note: e.target.value }})}
+                            placeholder="夥伴名稱..."
+                            className="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-xs text-white text-center font-bold"
+                        />
                     </div>
                 )}
                 {formData.traitType === '額外特性' && (
-                    <div className="flex flex-wrap gap-4 flex-shrink-0 justify-center sm:justify-start max-w-[300px]">
-                        {/* Transform Image Only */}
-                        <div className="flex flex-col gap-2 items-center">
-                            <input 
-                                type="text" 
-                                value={formData.partner?.note || ''} 
-                                onChange={e => setFormData({...formData, partner: { ...formData.partner, note: e.target.value }})}
-                                placeholder="夥伴名稱..."
-                                className="w-20 bg-slate-800 border border-slate-600 rounded px-1 py-1 text-[10px] text-white text-center font-bold mb-1"
-                            />
-                            {isMega ? (
-                                <div className="flex flex-col gap-2 items-center">
-                                    <label className="block text-xs font-bold text-fuchsia-400 uppercase">Mega型態</label>
+                    <div className="flex flex-col gap-2 flex-shrink-0 w-full sm:w-56">
+                        <input 
+                            type="text" 
+                            value={formData.partner?.note || ''} 
+                            onChange={e => setFormData({...formData, partner: { ...formData.partner, note: e.target.value }})}
+                            placeholder="夥伴名稱..."
+                            className="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-xs text-white text-center font-bold"
+                        />
+                        {isMega ? (
+                            <div className="flex flex-col gap-2">
+                                <label className="block text-xs font-bold text-fuchsia-400 uppercase">
+                                    Mega型態圖示 ({(formData.partner?.megaImageUrls || []).length})
+                                </label>
+                                <div className="flex flex-wrap gap-2">
+                                    {(formData.partner?.megaImageUrls || []).map((imgUrl, idx) => (
+                                        <div key={idx} className="w-16 h-16 bg-slate-800 border border-fuchsia-500/60 rounded-xl flex items-center justify-center relative group overflow-hidden">
+                                            <img src={imgUrl} className="w-full h-full object-contain [image-rendering:pixelated]" alt={`Mega ${idx + 1}`} />
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemovePartnerImage('mega', idx)}
+                                                className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-600 hover:bg-red-500 text-white rounded-full flex items-center justify-center text-[10px] opacity-0 group-hover:opacity-100 transition shadow"
+                                                title="移除"
+                                            >×</button>
+                                        </div>
+                                    ))}
                                     <div 
-                                        className="w-20 h-20 bg-slate-800 border-2 border-dashed border-fuchsia-900/50 rounded-xl flex items-center justify-center cursor-pointer hover:border-fuchsia-500 overflow-hidden relative group"
+                                        className="w-16 h-16 bg-slate-800 border-2 border-dashed border-fuchsia-900/60 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500 transition relative group"
                                         onClick={() => megaFileInputRef.current?.click()}
+                                        title="可一次選擇多張圖片上傳"
                                     >
-                                        {formData.partner?.megaImageUrl ? (
-                                            <img src={formData.partner.megaImageUrl} className="w-full h-full object-contain [image-rendering:pixelated]" />
-                                        ) : (
-                                            <span className="text-xl opacity-50">🧬</span>
-                                        )}
-                                        <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition text-xs text-white">上傳</div>
+                                        <span className="text-lg text-fuchsia-400">＋</span>
+                                        <span className="text-[9px] text-slate-400">上傳/多選</span>
                                     </div>
-                                    <input type="file" ref={megaFileInputRef} onChange={(e) => handleImageUpload(e, 'mega')} accept="image/*" className="hidden" />
-                                    {formData.partner?.megaImageUrl && (
-                                        <button type="button" onClick={() => setFormData({...formData, partner: {...formData.partner, megaImageUrl: ''}})} className="text-[10px] text-red-400 hover:underline">
-                                            移除
-                                        </button>
-                                    )}
                                 </div>
-                            ) : (
-                                <div className="flex flex-col gap-2 items-center">
-                                    <label className="block text-xs font-bold text-red-400 uppercase">原始回歸</label>
+                                <input type="file" multiple ref={megaFileInputRef} onChange={(e) => handleImageUpload(e, 'mega')} accept="image/*" className="hidden" />
+                            </div>
+                        ) : (
+                            <div className="flex flex-col gap-2">
+                                <label className="block text-xs font-bold text-red-400 uppercase">
+                                    原始回歸圖示 ({(formData.partner?.primalImageUrls || []).length})
+                                </label>
+                                <div className="flex flex-wrap gap-2">
+                                    {(formData.partner?.primalImageUrls || []).map((imgUrl, idx) => (
+                                        <div key={idx} className="w-16 h-16 bg-slate-800 border border-red-500/60 rounded-xl flex items-center justify-center relative group overflow-hidden">
+                                            <img src={imgUrl} className="w-full h-full object-contain [image-rendering:pixelated]" alt={`Primal ${idx + 1}`} />
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemovePartnerImage('primal', idx)}
+                                                className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-600 hover:bg-red-500 text-white rounded-full flex items-center justify-center text-[10px] opacity-0 group-hover:opacity-100 transition shadow"
+                                                title="移除"
+                                            >×</button>
+                                        </div>
+                                    ))}
                                     <div 
-                                        className="w-20 h-20 bg-slate-800 border-2 border-dashed border-red-900/50 rounded-xl flex items-center justify-center cursor-pointer hover:border-red-500 overflow-hidden relative group"
+                                        className="w-16 h-16 bg-slate-800 border-2 border-dashed border-red-900/60 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-red-500 transition relative group"
                                         onClick={() => primalFileInputRef.current?.click()}
+                                        title="可一次選擇多張圖片上傳"
                                     >
-                                        {formData.partner?.primalImageUrl ? (
-                                            <img src={formData.partner.primalImageUrl} className="w-full h-full object-contain [image-rendering:pixelated]" />
-                                        ) : (
-                                            <span className="text-xl opacity-50">🌋</span>
-                                        )}
-                                        <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition text-xs text-white">上傳</div>
+                                        <span className="text-lg text-red-400">＋</span>
+                                        <span className="text-[9px] text-slate-400">上傳/多選</span>
                                     </div>
-                                    <input type="file" ref={primalFileInputRef} onChange={(e) => handleImageUpload(e, 'primal')} accept="image/*" className="hidden" />
-                                    {formData.partner?.primalImageUrl && (
-                                        <button type="button" onClick={() => setFormData({...formData, partner: {...formData.partner, primalImageUrl: ''}})} className="text-[10px] text-red-400 hover:underline">
-                                            移除
-                                        </button>
-                                    )}
                                 </div>
-                            )}
-                        </div>
+                                <input type="file" multiple ref={primalFileInputRef} onChange={(e) => handleImageUpload(e, 'primal')} accept="image/*" className="hidden" />
+                            </div>
+                        )}
                     </div>
                 )}
 
