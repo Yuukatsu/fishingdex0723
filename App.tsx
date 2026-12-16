@@ -417,7 +417,7 @@ const App: React.FC = () => {
           const fetchedMaps: AdventureMap[] = [];
           snapshot.forEach((doc) => {
               const data = doc.data() as any;
-              const parseItems = (items: any[]) => { if (!items) return []; return items.map(i => { if (typeof i === 'string') return { id: i, isLowRate: false }; return i; }); };
+              const parseItems = (items: any) => { if (!Array.isArray(items)) return []; return items.filter(Boolean).map(i => { if (typeof i === 'string') return { id: i, isLowRate: false }; return i; }); };
               let effects = data.fieldEffects || [];
               if (effects.length === 0 && data.fieldEffect) { effects = [{ name: data.fieldEffect, chance: data.fieldEffectChance || 100 }]; }
               const buddies = (data.buddies || []).map((b: any) => ({ imageUrl: b.imageUrl, note: b.note || '', isRare: b.isRare || false }));
@@ -486,7 +486,8 @@ const App: React.FC = () => {
                   dropItems: mappedDropItems,
                   imageUrl: data.imageUrl,
                   order: data.order,
-                  eventDate: data.eventDate || ''
+                  eventDate: data.eventDate || '',
+                  requiresBait: !!data.requiresBait
               });
           });
           fetchedEncounters.sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -850,9 +851,10 @@ const App: React.FC = () => {
       if (!isDevMode) maps = maps.filter(map => map.isVisible !== false);
       if (mapItemFilter.length === 0) return maps;
       return maps.filter(map => {
+          const extractId = (i: any) => (typeof i === 'string' ? i : i?.id);
           const mapItemIds = new Set([
-              ...(map.dropItemIds?.map(i => i.id) || []),
-              ...(map.rewardItemIds?.map(i => i.id) || [])
+              ...(Array.isArray(map.dropItemIds) ? map.dropItemIds : []).map(extractId).filter(Boolean),
+              ...(Array.isArray(map.rewardItemIds) ? map.rewardItemIds : []).map(extractId).filter(Boolean)
           ]);
           return mapItemFilter.some(itemId => mapItemIds.has(itemId));
       });
@@ -1111,7 +1113,36 @@ const App: React.FC = () => {
   const handleCreateMap = () => { setEditingMap(null); setIsMapFormModalOpen(true); };
   const handleSaveMap = async (map: AdventureMap) => {
       if (!db || !currentUser) return;
-      try { await setDoc(doc(db, "adventure_maps", map.id || Date.now().toString()), map); setIsMapFormModalOpen(false); setEditingMap(null); } catch (e: any) { console.error("Save map error", e); alert("儲存失敗: " + e.message); }
+      try {
+          const id = map.id || Date.now().toString();
+          const cleanNestedArray = (arr: any) => {
+              if (!Array.isArray(arr)) return [];
+              return arr.filter(Boolean).map(item => {
+                  if (typeof item !== 'object') return item;
+                  const cleanItem: any = { ...item };
+                  Object.keys(cleanItem).forEach(k => {
+                      if (cleanItem[k] === undefined) delete cleanItem[k];
+                  });
+                  return cleanItem;
+              });
+          };
+          const mapToSave: any = {
+              ...map,
+              id,
+              fieldEffects: cleanNestedArray(map.fieldEffects),
+              dropItemIds: cleanNestedArray(map.dropItemIds),
+              rewardItemIds: cleanNestedArray(map.rewardItemIds),
+              possibleHeldItems: cleanNestedArray(map.possibleHeldItems),
+              rumoredTreasureItemIds: cleanNestedArray(map.rumoredTreasureItemIds),
+              buddies: cleanNestedArray(map.buddies),
+          };
+          Object.keys(mapToSave).forEach(key => {
+              if (mapToSave[key] === undefined) delete mapToSave[key];
+          });
+          await setDoc(doc(db, "adventure_maps", id), mapToSave);
+          setIsMapFormModalOpen(false);
+          setEditingMap(null);
+      } catch (e: any) { console.error("Save map error", e); alert("儲存失敗: " + e.message); }
   };
   const handleDeleteMap = async (id: string) => { if (!db || !currentUser) return; if (window.confirm("確定要刪除此地圖嗎？")) { try { await deleteDoc(doc(db, "adventure_maps", id)); } catch(e) { alert("刪除失敗"); } } };
   
@@ -1144,7 +1175,12 @@ const App: React.FC = () => {
       if (!db || !currentUser) return alert("權限不足");
       try {
           const id = encounter.id || Date.now().toString();
-          const obj: any = { ...encounter, id, eggGroup: '' };
+          const obj: any = {
+              ...encounter,
+              id,
+              eggGroup: '',
+              requiresBait: (encounter.scene !== '限時活動' && encounter.rarity === '特殊') ? !!encounter.requiresBait : false
+          };
           Object.keys(obj).forEach(key => { if (obj[key] === undefined) delete obj[key]; });
           await setDoc(doc(db, "encounters", id), obj);
           setIsEncounterFormOpen(false);
@@ -1159,7 +1195,19 @@ const App: React.FC = () => {
   const handleSaveSpecialMainSkill = async (skill: SpecialMainSkill) => { if (!db || !currentUser) return alert("權限不足"); try { const id = skill.id || Date.now().toString(); const dataToSave = { ...skill, id }; Object.keys(dataToSave).forEach(key => { if ((dataToSave as any)[key] === undefined) delete (dataToSave as any)[key]; }); await setDoc(doc(db, "special_main_skills", id), dataToSave); setIsSpecialMainSkillFormOpen(false); setEditingSpecialMainSkill(null); } catch (e: any) { alert(`儲存失敗: ${e.message}`); } };
   const handleDeleteSpecialMainSkill = async (id: string) => { if (!db || !currentUser) return; if (window.confirm("確定要刪除此特殊技能嗎？")) { try { await deleteDoc(doc(db, "special_main_skills", id)); } catch(e: any) { alert("刪除失敗"); } } };
   
-  const handleSaveBattleFormSkill = async (skill: BattleFormSkill) => { if (!db || !currentUser) return alert("權限不足"); try { const id = skill.id || Date.now().toString(); const dataToSave = { ...skill, id }; Object.keys(dataToSave).forEach(key => { if ((dataToSave as any)[key] === undefined) delete (dataToSave as any)[key]; }); await setDoc(doc(db, "battle_form_skills", id), dataToSave); setIsBattleFormSkillFormOpen(false); setEditingBattleFormSkill(null); } catch (e: any) { alert(`儲存失敗: ${e.message}`); } };
+  const handleSaveBattleFormSkill = async (skill: BattleFormSkill) => {
+      if (!db || !currentUser) return alert("權限不足");
+      try {
+          const id = skill.id || Date.now().toString();
+          const cleanPartner: any = { ...(skill.partner || {}) };
+          Object.keys(cleanPartner).forEach(k => { if (cleanPartner[k] === undefined) delete cleanPartner[k]; });
+          const dataToSave: any = { ...skill, id, partner: cleanPartner };
+          Object.keys(dataToSave).forEach(key => { if (dataToSave[key] === undefined) delete dataToSave[key]; });
+          await setDoc(doc(db, "battle_form_skills", id), dataToSave);
+          setIsBattleFormSkillFormOpen(false);
+          setEditingBattleFormSkill(null);
+      } catch (e: any) { alert(`儲存失敗: ${e.message}`); }
+  };
   const handleDeleteBattleFormSkill = async (id: string) => { if (!db || !currentUser) return; if (window.confirm("確定要刪除此戰鬥特性嗎？")) { try { await deleteDoc(doc(db, "battle_form_skills", id)); } catch(e: any) { alert("刪除失敗"); } } };
 
   const handleSaveSubSkill = async (skill: SubSkill) => { 
@@ -2193,21 +2241,36 @@ const App: React.FC = () => {
                                             <div key={rarity} className="mb-6">
                                                 <h3 className="text-lg font-bold text-slate-200 mb-3 border-l-4 border-indigo-500 pl-2">{rarity} 夥伴</h3>
                                                 <div className="flex flex-wrap gap-4">
-                                                    {partners.map(partner => (
-                                                        <div key={partner.id} className="relative group cursor-pointer" onClick={() => setSelectedDetailEncounter(partner)}>
-                                                            <div className="w-20 h-20 bg-slate-800 rounded-lg flex flex-col items-center justify-center overflow-hidden border border-slate-600 group-hover:border-indigo-400 group-hover:shadow-[0_0_10px_rgba(99,102,241,0.5)] transition">
-                                                                {partner.imageUrl ? (
-                                                                    <img src={partner.imageUrl} alt={partner.name} className="max-w-full max-h-full object-contain" />
-                                                                ) : (
-                                                                    <span className="text-3xl">❓</span>
+                                                    {partners.map(partner => {
+                                                        const needsBait = partner.rarity === '特殊' && !!partner.requiresBait;
+                                                        return (
+                                                            <div key={partner.id} className="relative group cursor-pointer" onClick={() => setSelectedDetailEncounter(partner)}>
+                                                                <div className={`w-20 h-20 rounded-lg flex flex-col items-center justify-center overflow-hidden transition relative ${
+                                                                    needsBait
+                                                                        ? 'bg-gradient-to-br from-amber-950/90 via-slate-800 to-orange-950/80 border-2 border-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.45)] group-hover:border-amber-300 group-hover:shadow-[0_0_16px_rgba(245,158,11,0.7)]'
+                                                                        : 'bg-slate-800 border border-slate-600 group-hover:border-indigo-400 group-hover:shadow-[0_0_10px_rgba(99,102,241,0.5)]'
+                                                                }`}>
+                                                                    {needsBait && (
+                                                                        <span
+                                                                            className="absolute top-0.5 left-0.5 z-10 text-[10px] leading-none bg-amber-950/90 border border-amber-500/70 rounded px-1 py-0.5 shadow"
+                                                                            title="需要誘餌"
+                                                                        >
+                                                                            🪱
+                                                                        </span>
+                                                                    )}
+                                                                    {partner.imageUrl ? (
+                                                                        <img src={partner.imageUrl} alt={partner.name} className="max-w-full max-h-full object-contain" />
+                                                                    ) : (
+                                                                        <span className="text-3xl">❓</span>
+                                                                    )}
+                                                                </div>
+                                                                <div className={`text-center text-xs mt-1 font-bold w-20 truncate ${needsBait ? 'text-amber-300' : 'text-slate-300'}`}>{partner.name}</div>
+                                                                {isDevMode && (
+                                                                    <div className="absolute -top-2 -right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition z-10"><button onClick={(e) => { e.stopPropagation(); handleDuplicateEncounter(partner); }} className="bg-green-600 w-6 h-6 rounded-full flex items-center justify-center text-white shadow-lg hover:bg-green-500 text-xs" title="複製">📋</button><button onClick={(e) => { e.stopPropagation(); setEditingEncounter(partner); setIsEncounterFormOpen(true); }} className="bg-blue-600 w-6 h-6 rounded-full flex items-center justify-center text-white shadow-lg hover:bg-blue-500 text-xs" title="編輯">✏️</button></div>
                                                                 )}
                                                             </div>
-                                                            <div className="text-center text-xs mt-1 font-bold text-slate-300 w-20 truncate">{partner.name}</div>
-                                                            {isDevMode && (
-                                                                <div className="absolute -top-2 -right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition z-10"><button onClick={(e) => { e.stopPropagation(); handleDuplicateEncounter(partner); }} className="bg-green-600 w-6 h-6 rounded-full flex items-center justify-center text-white shadow-lg hover:bg-green-500 text-xs" title="複製">📋</button><button onClick={(e) => { e.stopPropagation(); setEditingEncounter(partner); setIsEncounterFormOpen(true); }} className="bg-blue-600 w-6 h-6 rounded-full flex items-center justify-center text-white shadow-lg hover:bg-blue-500 text-xs" title="編輯">✏️</button></div>
-                                                            )}
-                                                        </div>
-                                                    ))}
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                         );

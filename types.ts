@@ -288,8 +288,11 @@ export const SUB_SKILL_CATEGORIES: SkillCategory[] = ['戰鬥', '冒險', '釣�
 
 export interface SkillPartner {
     imageUrl: string;
+    imageUrls?: string[];      // Multiple Normal/Exclusive Partner Images
     megaImageUrl?: string;   // Mega Evolution Image
+    megaImageUrls?: string[]; // Multiple Mega Evolution Images
     primalImageUrl?: string; // New: Primal Reversion Image
+    primalImageUrls?: string[]; // Multiple Primal Reversion Images
     note?: string;
 }
 
@@ -423,6 +426,7 @@ export interface EncounterPartner {
     imageUrl: string; // 縮圖
     order?: number;
     eventDate?: string;
+    requiresBait?: boolean; // 特殊夥伴是否需要誘餌
 }
 
 // -----------------------------
